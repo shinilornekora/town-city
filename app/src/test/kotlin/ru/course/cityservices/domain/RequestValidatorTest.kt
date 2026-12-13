@@ -3,6 +3,7 @@ package ru.course.cityservices.domain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import ru.course.cityservices.model.RequestFieldErrors
 
 // Пример того, как надо :)
 class RequestValidatorTest {
@@ -33,7 +34,10 @@ class RequestValidatorTest {
     @Test
     fun `полная проверка возвращает обе ошибки сразу`() {
         val errors = RequestValidator.validate("", "")
-        assertEquals(listOf("Комментарий не заполнен", "Адрес не заполнен"), errors)
+        assertEquals(
+            RequestFieldErrors(comment = "Комментарий не заполнен", address = "Адрес не заполнен"),
+            errors
+        )
     }
 
     @Test

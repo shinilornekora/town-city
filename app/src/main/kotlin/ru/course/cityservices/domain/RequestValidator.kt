@@ -1,5 +1,11 @@
 package ru.course.cityservices.domain
 
+import ru.course.cityservices.model.RequestFieldErrors
+
+/**
+ * Правила заполнения заявки. Вызывается репозиторием заявок перед отправкой (ADR-005):
+ * проверяются оба поля, ошибка возвращается для каждого поля отдельно
+ */
 object RequestValidator {
 
     const val MIN_COMMENT_LENGTH = 10
@@ -19,8 +25,11 @@ object RequestValidator {
     }
 
     /**
-     * Полная проверка: возвращает список всех ошибок сразу
+     * Полная проверка: ошибки всех полей сразу
      */
-    fun validate(comment: String, address: String): List<String> =
-        listOfNotNull(validateComment(comment = comment), validateAddress(address = address))
+    fun validate(comment: String, address: String): RequestFieldErrors =
+        RequestFieldErrors(
+            comment = validateComment(comment = comment),
+            address = validateAddress(address = address),
+        )
 }
