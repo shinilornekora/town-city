@@ -1,4 +1,4 @@
-package ru.course.cityservices.ui.screen
+package ru.course.cityservices.ui.login
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,38 +17,51 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.launch
-import ru.course.cityservices.core.ServiceLocator
+import ru.course.cityservices.data.repository.AuthRepository
 
-class LoginViewModel : ViewModel() {
+/**
+ * Связка экрана с ViewModel: создаёт ViewModel через фабрику и передаёт наверх только переход
+ */
+@Composable
+fun LoginRoute(
+    auth: AuthRepository,
+    onLoggedIn: () -> Unit,
+) {
+    val viewModel: LoginViewModel = viewModel(factory = LoginViewModel.factory(auth = auth))
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    fun login(username: String, password: String, onResult: (String?) -> Unit) {
-        viewModelScope.launch {
-            onResult(ServiceLocator.login(username = username, password = password))
-        }
+    LaunchedEffect(state.loggedIn) {
+        if (state.loggedIn) onLoggedIn()
     }
+
+    LoginScreen(
+        state = state,
+        onUsernameChange = viewModel::onUsernameChange,
+        onPasswordChange = viewModel::onPasswordChange,
+        onLoginClick = viewModel::onLoginClick,
+        onDemoFill = viewModel::onDemoFill,
+    )
 }
 
+/**
+ * Экран входа без логики: рисует [LoginUiState] и сообщает о действиях пользователя
+ */
 @Composable
-fun LoginScreen(onLoggedIn: () -> Unit) {
-    val viewModel: LoginViewModel = viewModel()
-
-    var username by remember { mutableStateOf(value = "") }
-    var password by remember { mutableStateOf(value = "") }
-    var error by remember { mutableStateOf<String?>(value = null) }
-    var loading by remember { mutableStateOf(value = false) }
-
+fun LoginScreen(
+    state: LoginUiState,
+    onUsernameChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onLoginClick: () -> Unit,
+    onDemoFill: () -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -67,8 +80,8 @@ fun LoginScreen(onLoggedIn: () -> Unit) {
         Spacer(modifier = Modifier.height(height = 24.dp))
         OutlinedTextField(
             modifier = Modifier.fillMaxWidth(),
-            value = username,
-            onValueChange = { text -> username = text },
+            value = state.username,
+            onValueChange = onUsernameChange,
             label = {
                 Text(text = "Имя пользователя")
             },
@@ -77,8 +90,8 @@ fun LoginScreen(onLoggedIn: () -> Unit) {
         Spacer(modifier = Modifier.height(height = 8.dp))
         OutlinedTextField(
             modifier = Modifier.fillMaxWidth(),
-            value = password,
-            onValueChange = { text -> password = text },
+            value = state.password,
+            onValueChange = onPasswordChange,
             label = {
                 Text(text = "Пароль")
             },
@@ -89,33 +102,20 @@ fun LoginScreen(onLoggedIn: () -> Unit) {
         Spacer(modifier = Modifier.height(height = 16.dp))
         Button(
             modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                if (username.isBlank() || password.isBlank()) {
-                    error = "Заполните имя пользователя и пароль"
-                } else {
-                    loading = true
-                    error = null
-
-                    viewModel.login(username = username, password = password) { result ->
-                        loading = false
-
-                        if (result == null) onLoggedIn() else error = result
-                    }
-                }
-            },
-            enabled = !loading,
+            onClick = onLoginClick,
+            enabled = !state.loading,
         ) {
-            if (loading) {
+            if (state.loading) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(size = 18.dp),
                     strokeWidth = 2.dp
                 )
                 Spacer(modifier = Modifier.width(width = 8.dp))
             }
-            Text(text = if (loading) "Выполняется вход…" else "Войти")
+            Text(text = if (state.loading) "Выполняется вход…" else "Войти")
         }
 
-        error?.let { text ->
+        state.error?.let { text ->
             Spacer(modifier = Modifier.height(height = 8.dp))
             Text(
                 text = text,
@@ -126,10 +126,7 @@ fun LoginScreen(onLoggedIn: () -> Unit) {
         Spacer(modifier = Modifier.height(height = 24.dp))
         OutlinedButton(
             modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                username = "RUT"
-                password = "RUT"
-            },
+            onClick = onDemoFill,
         ) {
             Text(text = "Заполнить демо-доступ")
         }

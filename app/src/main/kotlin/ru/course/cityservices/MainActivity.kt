@@ -4,7 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import ru.course.cityservices.core.ServiceLocator
+import ru.course.cityservices.app.CityServicesApplication
+import ru.course.cityservices.navigation.CityServicesNavHost
 import ru.course.cityservices.ui.theme.CityServicesTheme
 
 class MainActivity : ComponentActivity() {
@@ -13,11 +14,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
-        ServiceLocator.init(context = this)
+        // Контейнер уже создан в Application; активность его только берёт
+        val container = (application as CityServicesApplication).container
 
         setContent {
             CityServicesTheme {
-                CityServicesApp()
+                CityServicesNavHost(container = container)
             }
         }
     }

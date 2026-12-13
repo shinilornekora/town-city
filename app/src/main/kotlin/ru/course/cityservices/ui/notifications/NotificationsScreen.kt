@@ -1,4 +1,4 @@
-package ru.course.cityservices.ui.screen
+package ru.course.cityservices.ui.notifications
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,15 +15,39 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import ru.course.cityservices.state.AppState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import ru.course.cityservices.data.repository.NotificationsRepository
 import ru.course.cityservices.util.TimeFormat
 
 @Composable
-fun NotificationsScreen(onBack: () -> Unit) {
+fun NotificationsRoute(
+    notifications: NotificationsRepository,
+    onBack: () -> Unit,
+) {
+    val viewModel: NotificationsViewModel = viewModel(
+        factory = NotificationsViewModel.factory(notifications = notifications)
+    )
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    NotificationsScreen(
+        state = state,
+        onNotificationClick = viewModel::onNotificationClick,
+        onBack = onBack,
+    )
+}
+
+@Composable
+fun NotificationsScreen(
+    state: NotificationsUiState,
+    onNotificationClick: (notificationId: Long) -> Unit,
+    onBack: () -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -41,12 +65,7 @@ fun NotificationsScreen(onBack: () -> Unit) {
         }
         Spacer(modifier = Modifier.height(8.dp))
 
-        // mutableStateListOf замечает добавление/удаление, но не замечает
-        // изменение поля isRead у существующего элемента - поэтому счетчик
-        // непрочитанных на экране каталога после клика не обновится
-        val notifications = AppState.notifications
-
-        if (notifications.isEmpty()) {
+        if (state.notifications.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -57,13 +76,12 @@ fun NotificationsScreen(onBack: () -> Unit) {
             }
         } else {
             LazyColumn(modifier = Modifier.weight(weight = 1f)) {
-                // Без key
-                items(items = notifications) { notification ->
+                items(items = state.notifications, key = { notification -> notification.id }) { notification ->
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 6.dp),
-                        onClick = { notification.isRead = true }
+                        onClick = { onNotificationClick(notification.id) }
                     ) {
                         Column(modifier = Modifier.padding(all = 16.dp)) {
                             Text(

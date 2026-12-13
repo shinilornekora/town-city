@@ -1,4 +1,4 @@
-package ru.course.cityservices.ui.screen
+package ru.course.cityservices.ui.services
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,51 +19,63 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.launch
-import ru.course.cityservices.core.ServiceLocator
-import ru.course.cityservices.model.ServiceResponse
-import ru.course.cityservices.state.AppState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import ru.course.cityservices.analytics.AnalyticsTracker
+import ru.course.cityservices.data.repository.AuthRepository
+import ru.course.cityservices.data.repository.NotificationsRepository
+import ru.course.cityservices.data.repository.ServicesRepository
+import ru.course.cityservices.model.Service
 import ru.course.cityservices.ui.component.ServiceCard
 
-class ServicesViewModel : ViewModel() {
+@Composable
+fun ServicesRoute(
+    services: ServicesRepository,
+    auth: AuthRepository,
+    notifications: NotificationsRepository,
+    analytics: AnalyticsTracker,
+    onOpenService: (serviceId: Long) -> Unit,
+    onRequests: () -> Unit,
+    onNotifications: () -> Unit,
+    onLoggedOut: () -> Unit,
+) {
+    val viewModel: ServicesViewModel = viewModel(
+        factory = ServicesViewModel.factory(
+            services = services,
+            auth = auth,
+            notifications = notifications,
+            analytics = analytics,
+        )
+    )
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    var services by mutableStateOf<List<ServiceResponse>>(value = emptyList())
-        private set
-
-    fun load() {
-        viewModelScope.launch {
-            ServiceLocator.loadServices()?.let { response -> services = response }
-        }
+    LaunchedEffect(state.loggedOut) {
+        if (state.loggedOut) onLoggedOut()
     }
+
+    ServicesScreen(
+        state = state,
+        onOpen = { service ->
+            viewModel.onServiceClick(service = service)
+            onOpenService(service.id)
+        },
+        onRequests = onRequests,
+        onNotifications = onNotifications,
+        onLogout = viewModel::onLogoutClick,
+    )
 }
 
 @Composable
 fun ServicesScreen(
-    onOpen: (ServiceResponse) -> Unit,
+    state: ServicesUiState,
+    onOpen: (Service) -> Unit,
     onRequests: () -> Unit,
     onNotifications: () -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
 ) {
-    var loading by remember { mutableStateOf(value = true) }
-
-    LaunchedEffect(Unit) {
-        loading = true
-        ServiceLocator.loadServices()
-        loading = false
-    }
-
-    // Изменение любой из этих строк (имя, каталог, ошибки, уведомления) перерисовывает экран целиком
-    val services = AppState.services
-    val unread = AppState.notifications.count { item -> !item.isRead }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -72,7 +84,7 @@ fun ServicesScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(weight = 1f)) {
                 Text(
-                    text = "Здравствуйте, ${AppState.username}",
+                    text = "Здравствуйте, ${state.userName}",
                     style = MaterialTheme.typography.headlineSmall,
                 )
                 Text(
@@ -99,11 +111,11 @@ fun ServicesScreen(
                 modifier = Modifier.weight(weight = 1f),
                 onClick = onNotifications,
             ) {
-                Text(text = if (unread > 0) "Уведомления ($unread)" else "Уведомления")
+                Text(text = if (state.unreadCount > 0) "Уведомления (${state.unreadCount})" else "Уведомления")
             }
         }
 
-        AppState.lastError?.let { message ->
+        state.error?.let { message ->
             Spacer(modifier = Modifier.height(height = 8.dp))
             Text(
                 text = message,
@@ -115,7 +127,7 @@ fun ServicesScreen(
         Spacer(modifier = Modifier.height(height = 12.dp))
 
         when {
-            loading -> {
+            state.loading -> {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -126,7 +138,7 @@ fun ServicesScreen(
                 }
             }
 
-            services.isEmpty() -> {
+            state.services.isEmpty() -> {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -139,20 +151,11 @@ fun ServicesScreen(
 
             else -> {
                 LazyColumn(modifier = Modifier.weight(weight = 1f)) {
-                    // Compose не понимает, какие элементы те же самые. Нужны ключи
-                    items(items = services) { service ->
+                    items(items = state.services, key = { service -> service.id }) { service ->
                         ServiceCard(
                             modifier = Modifier.padding(vertical = 6.dp),
                             service = service,
-                            onOpen = {
-                                // Аналитика вызывается прямо из клика в UI
-                                ServiceLocator.analytics.track(
-                                    event = "service_opened",
-                                    params = mapOf("id" to service.id.toString())
-                                )
-
-                                onOpen(service)
-                            },
+                            onOpen = onOpen,
                         )
                     }
                 }

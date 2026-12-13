@@ -1,4 +1,4 @@
-package ru.course.cityservices.ui.screen
+package ru.course.cityservices.ui.requests
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -20,60 +20,39 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.launch
-import ru.course.cityservices.core.ServiceLocator
-import ru.course.cityservices.domain.RequestStatus
-import ru.course.cityservices.model.RequestResponse
+import ru.course.cityservices.data.repository.RequestsRepository
+import ru.course.cityservices.model.RequestStatus
+import ru.course.cityservices.model.ServiceRequest
 import ru.course.cityservices.ui.component.StatusBadge
 import ru.course.cityservices.util.TimeFormat
 
-// Эта ViewModel, в отличие от остальных, используется по назначению.
-// Но и она идёт напрямую к бог-объекту, а не к репозиториям
-class RequestsViewModel : ViewModel() {
+@Composable
+fun RequestsRoute(
+    requests: RequestsRepository,
+    onBack: () -> Unit,
+) {
+    val viewModel: RequestsViewModel = viewModel(factory = RequestsViewModel.factory(requests = requests))
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    var requests by mutableStateOf<List<RequestResponse>>(value = emptyList())
-        private set
-
-    var loading by mutableStateOf(value = false)
-        private set
-
-    fun load() {
-        viewModelScope.launch {
-            loading = true
-
-            // Локальная база: читаются заявки всех пользователей устройства
-            // (фильтр по пользователю в DAO не подключен)
-            requests = ServiceLocator.loadLocalRequests()
-
-            // Сервер: обновит статусы и пополнит глобальные уведомления
-            ServiceLocator.refreshRequests()
-
-            requests = ServiceLocator.loadLocalRequests()
-            loading = false
-        }
-    }
+    RequestsScreen(
+        state = state,
+        onFilterSelect = viewModel::onFilterSelect,
+        onBack = onBack,
+    )
 }
 
 @Composable
-fun RequestsScreen(onBack: () -> Unit) {
-    val viewModel: RequestsViewModel = viewModel()
-    var filter by remember { mutableStateOf(value = "Все") }
-
-    LaunchedEffect(Unit) {
-        viewModel.load()
-    }
-
+fun RequestsScreen(
+    state: RequestsUiState,
+    onFilterSelect: (RequestStatus?) -> Unit,
+    onBack: () -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -91,21 +70,24 @@ fun RequestsScreen(onBack: () -> Unit) {
         }
         Spacer(modifier = Modifier.height(8.dp))
 
-        // List-параметр делает компонент "нестабильным" - чипы перерисовываются при каждой рекомпозиции экрана
         StatusFilterChips(
-            options = listOf("Все") + RequestStatus.entries.map { entry -> entry.title },
-            selected = filter,
-            onSelect = { newFilter -> filter = newFilter }
+            options = state.filters,
+            selected = state.filter,
+            onSelect = onFilterSelect,
         )
         Spacer(modifier = Modifier.height(height = 8.dp))
 
-        // Фильтрация и сортировка выполняются в теле композиции при каждой рекомпозиции, а не в ViewModel или remember/derivedStateOf
-        val visible = viewModel.requests
-            .filter { request -> filter == "Все" || request.status == filter }
-            .sortedByDescending { response -> response.createdAt }
+        state.error?.let { message ->
+            Text(
+                text = message,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Spacer(modifier = Modifier.height(height = 8.dp))
+        }
 
         when {
-            viewModel.loading && visible.isEmpty() -> {
+            state.loading && state.requests.isEmpty() -> {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -116,7 +98,7 @@ fun RequestsScreen(onBack: () -> Unit) {
                 }
             }
 
-            visible.isEmpty() -> {
+            state.requests.isEmpty() -> {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -129,8 +111,7 @@ fun RequestsScreen(onBack: () -> Unit) {
 
             else -> {
                 LazyColumn(modifier = Modifier.weight(weight = 1f)) {
-                    // Нет ключа
-                    items(items = visible) { request ->
+                    items(items = state.requests, key = { request -> request.id }) { request ->
                         RequestCard(request = request)
                     }
                 }
@@ -141,7 +122,7 @@ fun RequestsScreen(onBack: () -> Unit) {
 
 @Composable
 private fun RequestCard(
-    request: RequestResponse,
+    request: ServiceRequest,
     modifier: Modifier = Modifier,
 ) {
     Card(
@@ -156,7 +137,7 @@ private fun RequestCard(
                     text = "Заявка №${request.id}",
                     style = MaterialTheme.typography.titleSmall,
                 )
-                StatusBadge(statusTitle = request.status)
+                StatusBadge(status = request.status)
             }
             Spacer(modifier = Modifier.height(height = 4.dp))
             Text(
@@ -179,21 +160,28 @@ private fun RequestCard(
 
 @Composable
 private fun StatusFilterChips(
-    options: List<String>,
-    selected: String,
-    onSelect: (String) -> Unit,
+    options: List<RequestStatus>,
+    selected: RequestStatus?,
+    onSelect: (RequestStatus?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
         modifier = modifier.horizontalScroll(state = rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        FilterChip(
+            selected = selected == null,
+            onClick = { onSelect(null) },
+            label = {
+                Text(text = "Все")
+            }
+        )
         options.forEach { option ->
             FilterChip(
                 selected = option == selected,
                 onClick = { onSelect(option) },
                 label = {
-                    Text(text = option)
+                    Text(text = option.title)
                 }
             )
         }
