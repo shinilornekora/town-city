@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import ru.course.cityservices.model.RequestFieldErrors
+import ru.course.cityservices.model.RequestStatus
 
 // Пример того, как надо :)
 class RequestValidatorTest {
