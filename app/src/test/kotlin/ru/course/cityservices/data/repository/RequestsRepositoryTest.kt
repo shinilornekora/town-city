@@ -1,5 +1,6 @@
 package ru.course.cityservices.data.repository
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
@@ -114,6 +115,7 @@ class RequestsRepositoryTest {
         assertEquals(RefreshResult.NetworkError, repository.refresh())
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `опрос статусов идёт раз в период и останавливается после выхода`() = runTest {
         backgroundScope.launch { repository.pollStatuses(period = 30.seconds) }
